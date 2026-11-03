@@ -38,8 +38,8 @@ pub enum MidFixState {
     Open,
 }
 
-const HALL_HIGH: u16 = 760;
-const HALL_LOW: u16 = 250;
+const HALL_HIGH: u16 = 650;
+const HALL_LOW: u16 = 320;
 
 const PWM_LOW: u32 = 0;
 const PWM_HIGH: u32 = 3000;

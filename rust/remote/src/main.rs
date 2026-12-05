@@ -23,7 +23,7 @@ const BUTTON_PINS: [u8; 6] = [0, 25, 24, 23, 16, 15];
 const RUDDER_ADC: usize = 6;
 const MOTOR_ADC: usize = 7;
 
-const MISC_PINS: [u8; 2] = [12, 13];
+const MISC_PINS: [u8; 4] = [12, 13, 19, 18];
 const MISC_ADC: [usize; 4] = [2, 0, RUDDER_ADC, MOTOR_ADC];
 
 const ADC_CHANNELS: usize = 8;
@@ -48,6 +48,30 @@ const BUTTON_GENOA_DOWN: usize = 4;
 const PERIOD_MS: u64 = 10;
 
 const SWEEP_HZ: f64 = 0.5;
+
+const MISC_AVG_LEN: usize = 10;
+
+struct RollingAvg {
+    buf: [u16; MISC_AVG_LEN],
+    idx: usize,
+    count: usize,
+    sum: u32,
+}
+
+impl RollingAvg {
+    const fn new() -> Self {
+        Self { buf: [0; MISC_AVG_LEN], idx: 0, count: 0, sum: 0 }
+    }
+
+    fn push(&mut self, v: u16) -> u16 {
+        self.sum -= self.buf[self.idx] as u32;
+        self.buf[self.idx] = v;
+        self.sum += v as u32;
+        self.idx = (self.idx + 1) % MISC_AVG_LEN;
+        if self.count < MISC_AVG_LEN { self.count += 1; }
+        (self.sum / self.count as u32) as u16
+    }
+}
 
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -109,6 +133,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             */
     });
 
+    let mut misc_avgs: [RollingAvg; MISC_PINS.len()] = std::array::from_fn(|_| RollingAvg::new());
+
     settings.save()?;
 
     loop {
@@ -137,7 +163,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for misc in 0..misc_pwms.len() {
             let misc_pin = MISC_PINS[misc];
             let misc_adc = MISC_ADC[misc];
-            let misc_adc_value = adc_values[misc_adc];
+            // let misc_adc_value = adc_values[misc_adc];
+            let misc_adc_raw = adc_values[misc_adc];
+            let misc_adc_value = misc_adc_raw; // misc_avgs[misc].push(misc_adc_raw);
             let misc_value = misc_adc_value * 3; // settings.channels[5].transform_adc(misc_adc_value);
             
             // let t = start.elapsed().as_secs_f64();

@@ -24,6 +24,7 @@ const ADC_CHANNELS: usize = 8;
 
 const BUTTON_MIDFIX_OPEN:    usize = 0;
 const BUTTON_MIDFIX_CLOSE:   usize = 3;
+const BUTTON_MIDFIX_CYCLE:   usize = 1;
 
 const PERIOD_MS: u64 = 10;
 
@@ -43,6 +44,12 @@ const HALL_LOW: u16 = 320;
 
 const PWM_LOW: u32 = 0;
 const PWM_HIGH: u32 = 3000;
+
+// Antirebound for the do_cycle button
+const CYCLE_LOCKOUT: Duration = Duration::from_millis(500);
+
+// How much time to wait before starting a new cycle
+const CYCLE_COOLDOWN: Duration = Duration::from_millis(2000);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let start = Instant::now();
@@ -65,6 +72,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("PWM pin {} real range {}", pin, real_range);
     });
     
+    let mut do_cycle = false;
+    let mut last_do_cycle_toggle = Instant::now();
+    let mut last_cycle_end = Instant::now();
 
     pig.pwm(MISC_PIN_OPEN as u32, PWM_LOW)?;
     pig.pwm(MISC_PIN_CLOSE as u32, PWM_LOW)?;
@@ -99,15 +109,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         button_reader.read_and_detect_edges();
         let button_states = button_reader.get_current_states();
         
-        // println!("previous_mode {:?} mode {:?} button_states[0] = {}", previous_mode, settings.mode, button_states[0]);
-        
-        // let boom = settings.channels[3].apply_button(button_states[BUTTON_BOOM_UP], button_states[BUTTON_BOOM_DOWN], adc_values[1]);
-        // let genoa = settings.channels[4].apply_button(button_states[BUTTON_GENOA_UP], button_states[BUTTON_GENOA_DOWN], adc_values[0]);
-
         let button_open = button_states[BUTTON_MIDFIX_OPEN];
         let button_close = button_states[BUTTON_MIDFIX_CLOSE];
+        let button_cycle = button_states[BUTTON_MIDFIX_CYCLE];
         
-        print!("| Buttons OPEN {:?} CLOSE {:?}", button_open, button_close);
+        if button_cycle && last_do_cycle_toggle.elapsed() >= CYCLE_LOCKOUT {
+            do_cycle = !do_cycle;
+            last_do_cycle_toggle = Instant::now();
+        }
+        
+        print!("| Buttons OPEN {:?} CLOSE {:?} CYCLE {:?}", button_open, button_close, do_cycle);
         
         match midFixState {
             MidFixState::Unknown => {
@@ -121,6 +132,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 else if hallValue < HALL_LOW {
                     midFixState = MidFixState::Closed;
                     pig.pwm(MISC_PIN_CLOSE as u32, PWM_LOW)?;
+                    last_cycle_end = Instant::now();
                 }
                 else {
                     pig.pwm(MISC_PIN_CLOSE as u32, PWM_HIGH)?;
@@ -136,6 +148,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 else {
                     pig.pwm(MISC_PIN_CLOSE as u32, PWM_LOW)?;
                 }
+                if do_cycle && last_cycle_end.elapsed() >= CYCLE_COOLDOWN {
+                    midFixState = MidFixState::Opening;
+                }
             }
             MidFixState::Opening => {
                 if button_close {
@@ -145,6 +160,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 else if hallValue > HALL_HIGH {
                     midFixState = MidFixState::Open;
                     pig.pwm(MISC_PIN_OPEN as u32, PWM_LOW)?;
+                    last_cycle_end = Instant::now();
                 }
                 else {
                     pig.pwm(MISC_PIN_OPEN as u32, PWM_HIGH)?;
@@ -159,6 +175,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 else {
                     pig.pwm(MISC_PIN_OPEN as u32, PWM_LOW)?;
+                }
+                if do_cycle && last_cycle_end.elapsed() >= CYCLE_COOLDOWN {
+                    midFixState = MidFixState::Closing;
                 }
             }            
         }

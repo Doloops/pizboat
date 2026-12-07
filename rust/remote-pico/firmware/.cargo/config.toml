@@ -1,0 +1,8 @@
+[build]
+target = "thumbv6m-none-eabi"   # Cortex-M0+ (RP2040)
+
+[target.thumbv6m-none-eabi]
+rustflags = ["-C", "link-arg=--nmagic", "-C", "link-arg=-Tlink.x", "-C", "link-arg=-Tlink-rp.x"]
+# BOOTSEL held at plug-in, then `cargo run --release` copies the UF2.
+# Alternative: runner = "picotool load -u -v -x -t elf"
+runner = "elf2uf2-rs -d"

@@ -1,0 +1,16 @@
+[package]
+name = "pico-pwm"
+version = "0.1.0"
+edition = "2024"
+description = "Pi Zero side: drive the remote-pico PWM board over USB serial"
+
+[lib]
+name = "pico_pwm"
+
+[[bin]]
+name = "picopwm"
+path = "src/bin/picopwm.rs"
+
+[dependencies]
+pico-protocol = { path = "../protocol" }
+serialport = { version = "4.10", default-features = false }

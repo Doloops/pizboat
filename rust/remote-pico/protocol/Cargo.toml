@@ -1,0 +1,7 @@
+[package]
+name = "pico-protocol"
+version = "0.1.0"
+edition = "2024"
+description = "USB frames between the Pi Zero and the Pico PWM board (no_std, no deps)"
+
+[dependencies]
